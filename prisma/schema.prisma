@@ -1,0 +1,252 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id            String   @id @default(uuid())
+  walletAddress String   @unique
+  privyUserId   String?  @unique
+  email         String?  @unique
+  passwordHash  String?
+  role          Role     @default(FAN)
+  kycStatus     KycStatus @default(NOT_SUBMITTED)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  isActive      Boolean  @default(true)
+
+  organizer       Organizer?
+  investments     Investment[]
+  ticketSales     TicketSale[]
+  ownedTickets    TicketNFT[]
+  scannedTickets  TicketScan[]
+  attendanceNFTs  AttendanceNFT[]
+
+  @@map("users")
+}
+
+model Organizer {
+  id                 String   @id @default(uuid())
+  userId             String   @unique
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyName        String?
+  reputationScore    Int      @default(0)
+  totalEvents        Int      @default(0)
+  successfulEvents   Int      @default(0)
+  successRate        Float    @default(0)
+  isVerified         Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  events Event[]
+
+  @@map("organizers")
+}
+
+model Event {
+  id                  String   @id @default(uuid())
+  organizerId         String
+  organizer           Organizer @relation(fields: [organizerId], references: [id], onDelete: Cascade)
+  name                String
+  description         String?
+  location            String
+  startDate           DateTime
+  endDate             DateTime
+  category            String?
+  imageUrl            String?
+  ipCertificateHash   String?
+  totalTickets        Int
+  ticketsSold         Int      @default(0)
+  status              EventStatus @default(DRAFT)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  vault             Vault?
+  tickets           TicketNFT[]
+  scans             TicketScan[]
+  attendanceNFTs    AttendanceNFT[]
+  ipCertificate     IpCertificate?
+
+  @@map("events")
+}
+
+model Vault {
+  id                  String   @id @default(uuid())
+  eventId             String   @unique
+  event               Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  loanAmount          Decimal  @db.Decimal(15, 2)
+  yieldRate           Decimal  @db.Decimal(5, 2) @default(10.00)
+  fundingDurationDays Int
+  riskScore           Int?
+  status              VaultStatus @default(FUNDING)
+  totalFunded         Decimal  @db.Decimal(15, 2) @default(0)
+  totalReleased       Decimal  @db.Decimal(15, 2) @default(0)
+  debtRemaining       Decimal  @db.Decimal(15, 2)
+  investorCount       Int      @default(0)
+  fundingDeadline     DateTime
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  investments Investment[]
+  transactions TransactionLog[]
+
+  @@map("vaults")
+}
+
+model Investment {
+  id              String   @id @default(uuid())
+  investorId      String
+  investor        User     @relation(fields: [investorId], references: [id], onDelete: Cascade)
+  vaultId         String
+  vault           Vault    @relation(fields: [vaultId], references: [id], onDelete: Cascade)
+  amount          Decimal  @db.Decimal(15, 2)
+  expectedReturn  Decimal  @db.Decimal(15, 2)
+  status          InvestmentStatus @default(PENDING)
+  investedAt      DateTime @default(now())
+  paidoutAt       DateTime?
+  actualReturn    Decimal? @db.Decimal(15, 2)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("investments")
+}
+
+model TicketNFT {
+  id                  String   @id @default(uuid())
+  eventId             String
+  event               Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  tokenId             Int
+  ticketType          String
+  price               Decimal  @db.Decimal(10, 2)
+  currentOwnerId      String?
+  currentOwner        User?    @relation(fields: [currentOwnerId], references: [id], onDelete: SetNull)
+  status              TicketStatus @default(AVAILABLE)
+  metadataURI         String?
+  createdAt           DateTime @default(now())
+
+  sales               TicketSale[]
+  scans               TicketScan[]
+
+  @@map("ticket_nfts")
+}
+
+model TicketSale {
+  id              String   @id @default(uuid())
+  ticketId        String
+  ticket          TicketNFT @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  buyerId         String
+  buyer           User     @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  price           Decimal  @db.Decimal(10, 2)
+  transactionHash String?
+  purchasedAt     DateTime @default(now())
+
+  @@map("ticket_sales")
+}
+
+model TicketScan {
+  id              String   @id @default(uuid())
+  ticketId        String
+  ticket          TicketNFT @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  eventId         String
+  event           Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  scannedBy       String
+  scanner         User     @relation(fields: [scannedBy], references: [id], onDelete: Cascade)
+  gateId          String?
+  scannedAt       DateTime @default(now())
+  transactionHash String?
+
+  @@map("ticket_scans")
+}
+
+model AttendanceNFT {
+  id                  String   @id @default(uuid())
+  eventId             String
+  event               Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  ticketId            String
+  userId              String
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenId             Int
+  metadataURI         String?
+  issuedAt            DateTime @default(now())
+
+  @@map("attendance_nfts")
+}
+
+model TransactionLog {
+  id          String   @id @default(uuid())
+  vaultId     String?
+  vault       Vault?   @relation(fields: [vaultId], references: [id], onDelete: SetNull)
+  txHash      String
+  txType      String
+  amount      String?
+  fromAddress String?
+  toAddress   String?
+  status      String
+  timestamp   DateTime @default(now())
+
+  @@map("transaction_logs")
+}
+
+model IpCertificate {
+  id          String   @id @default(uuid())
+  eventId     String   @unique
+  event       Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  contentHash String
+  djkiStatus  String?
+  nftTokenId  String?
+  issuedAt    DateTime @default(now())
+
+  @@map("ip_certificates")
+}
+
+enum Role {
+  ORGANIZER
+  INVESTOR
+  FAN
+  ADMIN
+}
+
+enum KycStatus {
+  NOT_SUBMITTED
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum VaultStatus {
+  FUNDING
+  ACTIVE
+  SETTLED
+  DEFAULTED
+}
+
+enum InvestmentStatus {
+  PENDING
+  FUNDED
+  PAID
+  CANCELLED
+}
+
+enum TicketStatus {
+  AVAILABLE
+  LOCKED
+  SOLD
+  SCANNED
+  BURNED
+}
